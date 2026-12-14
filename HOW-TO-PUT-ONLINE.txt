@@ -1,21 +1,9 @@
 GYM LOG - STANDALONE COPY
 =========================
 
-This folder is the whole app. Put it on any free website host and open the link on any phone.
+Live at: https://vitor91.github.io/gym-log/
+Hosted by GitHub Pages from the gh-pages branch of github.com/vitor91/gym-log.
 No claude.ai account is needed. Your workouts are saved on the phone itself.
-
-
-PUT IT ONLINE (easiest: Netlify, free)
---------------------------------------
-1. On a computer, unzip this folder.
-2. Go to https://app.netlify.com/drop
-3. Drag the "gym-log-standalone" folder onto the page.
-4. Create a free account when asked, so the site stays online.
-5. You get a link like https://something.netlify.app - that's your app.
-   (In Site settings you can rename it, for example gym-log-yourname.netlify.app)
-
-Other free hosts work too (GitHub Pages, Cloudflare Pages): upload every file, keeping the "ph" folder.
-The address must start with https://
 
 
 INSTALL ON YOUR PHONE
@@ -42,5 +30,5 @@ Restoring twice never duplicates sets.
 
 UPDATING
 --------
-When you get a new version of this folder, drag it onto your site again
-(Netlify: Deploys > drag the folder). Your data on the phone is kept.
+Push new files to the gh-pages branch; the site updates within a minute or two.
+Your data on the phone is kept.
