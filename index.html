@@ -270,7 +270,10 @@ function applyRow(r){
   const key=r.kind+'/'+r.id;S.ver[key]=r.updated_at;
   if(r.kind==='days'){
     const p=S.ops[key]; /* sets the server already has don't need sending */
-    if(p){for(const x of r.data.sets||[])if(p[x.id]===0)delete p[x.id];if(!Object.keys(p).length)delete S.ops[key]}
+    if(p){const rs=r.data.sets||[];for(const x of rs)if(p[x.id]===0)delete p[x.id];
+      /* connecting a device with its own Hevy import: where the shared day already has Hevy sets, that version counts */
+      if(rs.some(x=>x.imp))for(const x of (S.days.find(d=>d.id===r.id)||{sets:[]}).sets)if(p[x.id]===0&&x.imp&&!x.ed)delete p[x.id];
+      if(!Object.keys(p).length)delete S.ops[key]}
     const o={id:r.id,sets:mergeSets(r.data.sets||[],r.id)};S.days=S.days.filter(x=>x.id!==r.id);S.days.push(o)}
   else if(r.kind==='ex'){const p=S.ops[key];if(p&&p['*']!==0)return;delete S.ops[key];S.ex=S.ex.filter(x=>x.id!==r.id);if(!r.data.gone)S.ex.push(r.data)}
 }
@@ -529,6 +532,8 @@ function doImport(){
     (byDay[dk(st)]=byDay[dk(st)]||[]).push(s);
   }
   const days=Object.entries(byDay).map(([k,ns])=>{const d=S.days.find(x=>x.id===k);const old=d?d.sets:[],mine=new Set(old.filter(s=>s.ed).map(s=>s.id));ns=ns.filter(s=>!mine.has(s.id)); /* keep sets you edited here */
+    /* the same workout logged in both apps: keep the sets logged here and add only the exercises missing from that day */
+    const kx=s=>kOf(exById(s.ex)||{name:''}),here=new Set(old.filter(s=>!s.imp).map(kx).filter(k=>k!=null));ns=ns.filter(s=>!here.has(kx(s)));
     const ids=new Set(ns.map(s=>s.id));
     return {id:k,sets:[...old.filter(s=>!ids.has(s.id)),...ns].sort((a,b)=>a.t-b.t)}});
   const n=days.reduce((a,d)=>a+d.sets.filter(s=>s.imp).length,0);
