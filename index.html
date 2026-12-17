@@ -9,7 +9,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<script src="supabase.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -125,11 +124,7 @@ button.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .mapr{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:8px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
 .mapr>span{flex:1;min-width:0}
 .foot.bk{margin-top:12px}.foot.bk .mute{flex-basis:100%}
-#login{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
-#login form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
-#login h2{margin:0}#login label{font-size:14px;color:var(--mute)}
-#login input{width:100%;height:50px;margin-top:4px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:0 14px}
-#login .msg{margin:0}#login .msg.bad{color:var(--bad)}#login .link{margin:0;align-self:center;min-height:44px}
+.row2{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 label.btn{cursor:pointer;display:inline-flex;align-items:center}
 .mpick{display:inline-flex;align-items:center;gap:6px}
 .mpick select{border:0;background:transparent;font:inherit;font-weight:600;color:inherit;padding:0;min-height:32px}
@@ -205,11 +200,11 @@ const agoTxt=d=>d===0?'today':d===1?'yesterday':d+' days ago';
 const keyT=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).getTime()};
 
 /* ---- storage: this device first, synced to the account when available ---- */
-/* STANDALONE is set to true by the build for the self-hosted copy. With a Supabase address filled in, it syncs through an
-   email login (same method as the fleet app); without one, data stays on the device */
+/* STANDALONE is set to true by the build for the self-hosted copy. With a Supabase address filled in, devices that
+   enter the same private sync code share their data; without one, data stays on the device */
 const STANDALONE=true;
-const CFG={url:'',key:''};
-const CLOUD=STANDALONE&&/^https?:/.test(CFG.url)&&!!window.supabase;
+const CFG={url:'https://oczchxdnernnqmuvatbu.supabase.co',key:'sb_publishable_k7akCvW_qq3i86HKJ1HIsg_eUaDJ5Su'};
+const CLOUD=STANDALONE&&/^https?:/.test(CFG.url);
 const LS='gymlog.v1';
 let S={days:[],ex:[],q:[],unit:'kg',rest:90,uid:null,ops:{},ver:{},curs:null,opn:0};
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
@@ -241,14 +236,19 @@ function onSnap(kind,snap){
   S[kind]=arr;save();render();
 }
 /* ---- sync for the self-hosted copy (Supabase) ----
-   Table gym_records: one row per workout day and per customised exercise, readable only by its owner.
+   No login: the server answers only to the private sync code, through two functions (see supabase-setup.sql).
    Every change is saved here first and noted in S.ops; notes are removed once the server has the change.
    A day is merged set by set with the server's copy, so two devices can log on the same day.
+   S.uid = the sync code this device is connected with
    S.ops = {'days/2026-12-17':{setId:n}, 'ex/id':{'*':n}}  n>0 changed, n<0 deleted, 0 = add only if the server lacks it */
-let CL=null,CU=null,busy=false,again=false,kt=0;
+let busy=false,again=false,kt=0;
 const st=t=>{$('#sync').textContent=t};
 const canon=o=>o?JSON.stringify(o,Object.keys(o).sort()):'';
-const tbl=()=>CL.from('gym_records');
+async function rpc(fn,args,code=S.uid){
+  const res=await fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'content-type':'application/json',apikey:CFG.key},body:JSON.stringify({p_code:code,...args})});
+  if(res.ok)return res.json();
+  const e=await res.json().catch(()=>({}));const x=new Error(e.message||'HTTP '+res.status);x.code=/wrong sync code/.test(e.message||'')?'code':e.code;throw x;
+}
 function track(kind,id,nw){
   if(!CLOUD||!S.uid)return;
   const old=S[kind].find(x=>x.id===id),key=kind+'/'+id,p=S.ops[key]||(S.ops[key]={});
@@ -258,7 +258,7 @@ function track(kind,id,nw){
     for(const i of a.keys())p[i]=-(++S.opn)}
   if(!Object.keys(p).length)delete S.ops[key];
 }
-const kick=()=>{if(CU){clearTimeout(kt);kt=setTimeout(sync,300)}};
+const kick=()=>{if(CLOUD&&S.uid){clearTimeout(kt);kt=setTimeout(sync,300)}};
 /* the server's sets for a day with this device's unsent changes on top */
 function mergeSets(remote,id){
   const m=new Map(remote.map(s=>[s.id,s])),loc=new Map(((S.days.find(d=>d.id===id)||{}).sets||[]).map(s=>[s.id,s]));
@@ -268,7 +268,10 @@ function mergeSets(remote,id){
 }
 function applyRow(r){
   const key=r.kind+'/'+r.id;S.ver[key]=r.updated_at;
-  if(r.kind==='days'){const o={id:r.id,sets:mergeSets(r.data.sets||[],r.id)};S.days=S.days.filter(x=>x.id!==r.id);S.days.push(o)}
+  if(r.kind==='days'){
+    const p=S.ops[key]; /* sets the server already has don't need sending */
+    if(p){for(const x of r.data.sets||[])if(p[x.id]===0)delete p[x.id];if(!Object.keys(p).length)delete S.ops[key]}
+    const o={id:r.id,sets:mergeSets(r.data.sets||[],r.id)};S.days=S.days.filter(x=>x.id!==r.id);S.days.push(o)}
   else if(r.kind==='ex'){const p=S.ops[key];if(p&&p['*']!==0)return;delete S.ops[key];S.ex=S.ex.filter(x=>x.id!==r.id);if(!r.data.gone)S.ex.push(r.data)}
 }
 function ack(key,sent){const p=S.ops[key];if(!p)return;for(const i in sent)if(p[i]===sent[i])delete p[i];if(!Object.keys(p).length)delete S.ops[key]}
@@ -278,11 +281,10 @@ async function pull(){
   let ch=false;
   /* look 10 s back for rows that were still being saved during the last check; load contents only if something is new */
   const u=S.uid,back=S.curs?new Date(Date.parse(S.curs)-1e4).toISOString():null;
-  const page=(cols,from)=>{let q=tbl().select(cols).order('updated_at').limit(400);if(from)q=q.gte('updated_at',from);return q};
   const isNew=r=>S.ver[r.kind+'/'+r.id]!==r.updated_at;
-  if(back){const{data,error}=await page('kind,id,updated_at',back);if(error)throw error;if(data.length<400&&!data.some(isNew))return false}
+  if(back){const data=await rpc('gym_pull',{p_since:back,p_full:false});if(data.length<400&&!data.some(isNew))return false}
   for(let from=back;;){
-    const{data,error}=await page('kind,id,data,updated_at',from);if(error)throw error;if(S.uid!==u)return false;
+    const data=await rpc('gym_pull',{p_since:from});if(S.uid!==u)return false;
     for(const r of data){if(isNew(r)){applyRow(r);ch=true}S.curs=r.updated_at}
     if(data.length<400||S.curs===from)break;from=S.curs;
   }
@@ -291,14 +293,13 @@ async function pull(){
 async function pushOne(key){
   const[kind,id]=split(key),u=S.uid;
   for(let n=0;n<6;n++){
-    const g=await tbl().select('data,rev').eq('kind',kind).eq('id',id).maybeSingle();if(g.error)throw g.error;
+    const g=(await rpc('gym_pull',{p_kind:kind,p_id:id}))[0];
     if(S.uid!==u||!S.ops[key])return;
-    if(kind==='ex'&&g.data&&S.ops[key]['*']===0){ack(key,{'*':0});return}
-    const sent={...S.ops[key]},data=bodyOf(kind,id,g.data&&g.data.data);
-    const w=g.data?await tbl().update({data}).eq('kind',kind).eq('id',id).eq('rev',g.data.rev).select('updated_at'):await tbl().insert({kind,id,data}).select('updated_at');
-    if(w.error){if(w.error.code==='23505')continue;throw w.error}
-    if(!w.data.length)continue; /* another device saved this day meanwhile: merge again */
-    if(S.uid!==u)return;ack(key,sent);applyRow({kind,id,data,updated_at:w.data[0].updated_at});return;
+    if(kind==='ex'&&g&&S.ops[key]['*']===0){ack(key,{'*':0});return}
+    const sent={...S.ops[key]},data=bodyOf(kind,id,g&&g.data);
+    const w=await rpc('gym_push',{p_rows:[{kind,id,data,rev:g?g.rev:0}]});
+    if(!w.length)continue; /* another device saved this day meanwhile: merge again */
+    if(S.uid!==u)return;ack(key,sent);applyRow({kind,id,data,updated_at:w[0].updated_at});return;
   }
   throw new Error('busy');
 }
@@ -307,10 +308,9 @@ async function push(){
   /* first upload: send whole new rows in batches; rows the server already has are left for the merge below */
   while(fresh.length>8){
     const part=fresh.splice(0,50),sent={};
-    const rows=part.map(k=>{const[kind,id]=split(k);sent[k]={...S.ops[k]};return{user_id:u,kind,id,data:bodyOf(kind,id,null)}});
+    const rows=part.map(k=>{const[kind,id]=split(k);sent[k]={...S.ops[k]};return{kind,id,data:bodyOf(kind,id,null),rev:0}});
     st('Syncing, '+(fresh.length+part.length)+' to go');
-    const{data,error}=await tbl().upsert(rows,{onConflict:'user_id,kind,id',ignoreDuplicates:true}).select('kind,id,updated_at');
-    if(error)throw error;if(S.uid!==u)return;
+    const data=await rpc('gym_push',{p_rows:rows});if(S.uid!==u)return;
     for(const r of data){const k=r.kind+'/'+r.id;ack(k,sent[k]);S.ver[k]=r.updated_at}
     save();
   }
@@ -322,68 +322,48 @@ const pendTxt=()=>{const n=Object.keys(S.ops).length;return n?' '+n+' change'+(n
 /* redraw for changes from other devices, but never while a number is being typed */
 function soft(){const a=document.activeElement;if(a&&a.matches('#app input:not([type=file])'))a.addEventListener('blur',()=>setTimeout(render,300),{once:true});else render()}
 async function sync(){
-  if(!CU||S.uid!==CU.id)return;if(busy){again=true;return}
+  if(!CLOUD||!S.uid)return;if(busy){again=true;return}
   busy=true;const had=Object.keys(S.ops).length,c0=S.curs;if(had||!c0)st('Syncing…');
   try{if(await pull()){save();soft()}if(Object.keys(S.ops).length)await push();st('Synced')}
-  catch(e){console.warn('sync',e);st(navigator.onLine?'Not synced yet, will retry':'Offline, will sync later')}
+  catch(e){console.warn('sync',e);st(e.code==='code'?'Sync code not accepted':navigator.onLine?'Not synced yet, will retry':'Offline, will sync later')}
   finally{busy=false;if($('#pend'))$('#pend').textContent=pendTxt();if(had||S.curs!==c0)save();if(again){again=false;kick()}}
 }
-/* first sign-in on this device: what is already here gets added to the account, without overwriting what the account has */
-function adopt(uid){
-  if(S.uid===uid)return;
-  if(S.uid){S.days=[];S.ex=[]}
-  S.uid=uid;S.ops={};S.ver={};S.curs=null;
+/* connecting this device: what is already here gets added to the shared data, without overwriting what is there */
+function adopt(code){
+  S.uid=code;S.ops={};S.ver={};S.curs=null;
   for(const d of S.days)if(d.sets&&d.sets.length){const p=S.ops['days/'+d.id]={};for(const s of d.sets)p[s.id]=0}
   for(const e of S.ex)S.ops['ex/'+e.id]={'*':0};
-  save();
+  save();render();sync();
 }
-function setUser(u){
-  const was=CU&&CU.id;CU=u||null;
-  if(CU){adopt(CU.id);const l=$('#login');if(l&&l.dataset.mode!=='new')l.remove();if(was!==CU.id)render();sync()}
-  else{st(S.uid?'Sign in to sync':'Saved on this device');if(was)render()}
+const tidy=c=>c.toUpperCase().replace(/[^0-9A-Z]/g,'');
+const nice=c=>c.replace(/(.{4})(?=.)/g,'$1-');
+function askCode(){
+  const g=document.createElement('dialog');g.className='sheet';
+  g.innerHTML='<form><h2>Connect this device</h2><p class="mute">Enter your private sync code. You only do this once per device.</p>'+
+    '<label class="tf">Sync code<input id="scode" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><p class="err" role="alert" hidden></p>'+
+    '<button class="big">Connect</button><div class="row"><span></span><button type="button" class="link" style="color:inherit">Cancel</button></div></form>';
+  document.body.appendChild(g);const q=i=>g.querySelector(i),shut=()=>{if(g.open)g.close();g.remove()};
+  g.addEventListener('close',shut);g.onclick=ev=>{if(ev.target===g||ev.target===q('.link'))shut()};
+  const bad=m=>{q('.err').textContent=m;q('.err').hidden=false;q('.big').disabled=false;q('.big').textContent='Connect'};
+  q('form').onsubmit=async ev=>{ev.preventDefault();const c=tidy(q('#scode').value);if(c.length!==32)return bad('The code has 32 letters and numbers. This one has '+c.length+'.');
+    q('.err').hidden=true;q('.big').disabled=true;q('.big').textContent='Connecting…';
+    try{await rpc('gym_pull',{p_full:false,p_kind:'ex',p_id:'-'},c)}
+    catch(e){return bad(e.code==='code'?'That code isn’t right. Check it and try again.':e.code?'Sync isn’t set up in Supabase yet.':'Couldn’t connect. Check your internet.')}
+    shut();adopt(c);toast('Connected. Your workouts now sync')};
+  g.showModal();q('#scode').focus();
 }
-async function signOut(){
-  await sync();const n=Object.keys(S.ops).length;
-  if(n&&!confirm(n+' changes have not been synced yet and will be lost. Sign out anyway?'))return;
-  await CL.auth.signOut({scope:'local'});
-  Object.assign(S,{days:[],ex:[],uid:null,ops:{},ver:{},curs:null});save();setUser(null);render(true);showLogin();
-}
-const MODES={in:['Sign in','See the same workouts on every device.','Sign in'],up:['Create account','Use an email and a password of 6 or more characters.','Create account'],reset:['Forgot password','We’ll email you a link to set a new one.','Send link'],new:['New password','Choose a new password of 6 or more characters.','Save password']};
-function showLogin(mode='in',note,bad){
-  let el=$('#login');const mail=el&&$('#lmail')?$('#lmail').value:'';if(!el){el=document.createElement('div');el.id='login';document.body.appendChild(el)}
-  const[t,d,b]=MODES[mode];el.dataset.mode=mode;
-  el.innerHTML='<form><h2>'+t+'</h2><p class="mute msg'+(bad?' bad':'')+'" role="status">'+esc(note||d)+'</p>'+
-    (mode==='new'?'':'<label>Email<input id="lmail" type="email" autocomplete="email" required value="'+esc(mail)+'"></label>')+
-    (mode==='reset'?'':'<label>Password<input id="lpass" type="password" minlength="6" required autocomplete="'+(mode==='in'?'current-password':'new-password')+'"></label>')+
-    '<button class="big">'+b+'</button>'+
-    (mode==='in'?'<button type="button" class="link" data-go="up">Create account</button><button type="button" class="link" data-go="reset">Forgot password</button>':mode==='new'?'':'<button type="button" class="link" data-go="in">Back to sign in</button>')+
-    (S.uid||mode==='new'?'<button type="button" class="link" data-go="x">Close</button>':'<button type="button" class="link" data-go="skip">Use without an account</button>')+'</form>';
-  el.onclick=ev=>{const g=ev.target.dataset&&ev.target.dataset.go;if(!g)return;if(g==='x'||g==='skip'){if(g==='skip'){S.skip=1;save()}el.remove()}else showLogin(g)};
-  el.querySelector('form').onsubmit=async ev=>{ev.preventDefault();
-    const email=$('#lmail')?$('#lmail').value.trim():'',password=$('#lpass')?$('#lpass').value:'',here=location.origin+location.pathname;
-    const msg=el.querySelector('.msg'),btn=el.querySelector('.big');msg.className='mute msg';msg.textContent='Please wait…';btn.disabled=true;
-    const say=(m,b)=>{msg.textContent=m;msg.className='mute msg'+(b?' bad':'');btn.disabled=false};
-    try{
-      const a=CL.auth,q=mode==='in'?await a.signInWithPassword({email,password}):mode==='up'?await a.signUp({email,password,options:{emailRedirectTo:here}}):mode==='reset'?await a.resetPasswordForEmail(email,{redirectTo:here}):await a.updateUser({password});
-      if(q.error)return say(q.error.message,true);
-      if(mode==='reset')return say('Link sent. Check your email.');
-      if(mode==='up'&&!q.data.session)return showLogin('in','Account created. Confirm it from the email we sent, then sign in.');
-      el.remove();if(mode==='new')toast('Password saved');
-    }catch(e){say('Couldn’t reach the server. Check your connection.',true)}
-  };
+async function copyCode(){const c=nice(S.uid);try{await navigator.clipboard.writeText(c);toast('Sync code copied')}catch(e){prompt('Your sync code',c)}}
+function stopSync(){
+  if(!confirm('Stop syncing on this device? Your workouts stay here. You’ll need your sync code to connect again.'))return;
+  Object.assign(S,{uid:null,ops:{},ver:{},curs:null});save();st('Saved on this device');render(true);
 }
 function startCloud(){
-  CL=window.supabase.createClient(CFG.url,CFG.key,{auth:{storageKey:'gymlog-auth'}});
   st(S.uid?'Connecting…':'Saved on this device');
-  CL.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{
-    if(ev==='PASSWORD_RECOVERY')showLogin('new');
-    setUser(s&&s.user);
-    if(!CU&&!S.uid&&!S.skip&&!$('#login'))showLogin();
-  }));
   const wake=()=>{if(document.visibilityState==='visible')sync()};
   document.addEventListener('visibilitychange',wake);addEventListener('online',wake);addEventListener('focus',wake);setInterval(wake,15000);
   /* another tab of the app on this device saved something: take its copy */
   addEventListener('storage',e=>{if(e.key===LS&&e.newValue&&!busy){try{Object.assign(S,JSON.parse(e.newValue))}catch(x){return}soft()}});
+  sync();
 }
 let dbRes;const dbReady=new Promise(r=>dbRes=r);
 (async()=>{
@@ -597,6 +577,7 @@ function home(){
   let h='<p class="mute">'+esc(new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}))+'</p>'+
     '<h2>'+(next.length?'Train next: '+next.join(' and '):'Everything trained today')+'</h2>'+
     '<p class="mute">Muscles you haven’t trained for the longest come first.</p>'+
+    (CLOUD&&!S.uid&&!S.skip?'<div class="card" style="margin-top:14px"><b>Sync with your other devices</b><p class="mute">Enter your private sync code once and your workouts appear here.</p><div class="row2"><button class="btn file" data-sync="1">Enter sync code</button><button class="btn" data-sync="0">Not now</button></div></div>':'')+
     '<div class="legend"><span><i class="dot" style="--c:var(--ok)"></i>Under 7 days</span><span><i class="dot" style="--c:var(--warn)"></i>7 to 14 days</span><span><i class="dot" style="--c:var(--bad)"></i>Over 14 days</span><span><i class="dot" style="--c:var(--never)"></i>Not logged yet</span></div>'+
     '<div class="grid">'+rows.map(r=>'<button class="mc '+status(r.d)+'" data-m="'+r.m+'"><span class="plate">'+(r.d===null?'–':r.d)+'</span><span><span class="mn">'+r.m+'</span><span class="ml">'+(r.d===null?'Not logged yet':(r.d===0?'Trained today':(r.d===1?'1 day':r.d+' days'))+' · '+fDate(r.t))+'</span></span></button>').join('')+'</div>';
   if(ts.length){const ms=[...new Set(ts.map(s=>s.m))];
@@ -714,9 +695,9 @@ function progress(){
 }
 let libQ='',libM='';
 function backupBox(){
-  const acc=!CLOUD?'':'<div class="foot bk"><span class="mute">'+(CU?'Signed in as '+esc(CU.email||'')+'. Your workouts sync to every device you sign in on.'+'<span id="pend">'+pendTxt()+'</span>':S.uid?'You’re signed out. Workouts are kept on this device until you sign in again.':'Sign in to see the same workouts on your phone and computer.')+'</span>'+
-    (CU?'<button class="btn" id="signout">Sign out</button>':'<button class="btn" id="signin">Sign in</button>')+'</div>';
-  return acc+'<div class="foot bk"><span class="mute">'+(CU?'You can also keep a copy as a file.':'Your workouts are saved only on this device.')+' Last backup: '+(S.bk?fDateY(S.bk):'never')+'.</span>'+
+  const acc=!CLOUD?'':'<div class="foot bk"><span class="mute">'+(S.uid?'This device is connected. Your workouts sync with your other devices.<span id="pend">'+pendTxt()+'</span>':'Connect this device to see the same workouts everywhere.')+'</span>'+
+    (S.uid?'<button class="btn" id="cpcode">Copy sync code</button><button class="btn" id="unsync">Stop syncing here</button>':'<button class="btn" data-sync="1">Enter sync code</button>')+'</div>';
+  return acc+'<div class="foot bk"><span class="mute">'+(S.uid?'You can also keep a copy as a file.':'Your workouts are saved only on this device.')+' Last backup: '+(S.bk?fDateY(S.bk):'never')+'.</span>'+
     '<button class="btn" id="bkgo">Back up data</button><label class="btn">Restore backup<input type="file" id="bkf" accept=".json,application/json" hidden></label></div>';
 }
 function backup(){
@@ -890,8 +871,10 @@ $('#app').addEventListener('click',ev=>{
   else if(b.id==='impb')doImport();
   else if(b.id==='emapgo')go({v:'emap'});
   else if(b.id==='bkgo')backup();
-  else if(b.id==='signin')showLogin();
-  else if(b.id==='signout')signOut();
+  else if(d.sync==='1')askCode();
+  else if(d.sync==='0'){S.skip=1;save();render(true)}
+  else if(b.id==='cpcode')copyCode();
+  else if(b.id==='unsync')stopSync();
   else if(b.id==='rmex'){const e=exById(view().id);write('ex','del',e);back();toast('Exercise removed',()=>write('ex','set',e))}
 });
 $('#app').addEventListener('input',ev=>{if(ev.target.id==='libq'){libQ=ev.target.value;libN=60;$('#libl').innerHTML=libList()}});

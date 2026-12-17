@@ -3,8 +3,8 @@ GYM LOG - STANDALONE COPY
 
 Live at: https://vitor91.github.io/gym-log/
 Hosted by GitHub Pages from the gh-pages branch of github.com/vitor91/gym-log.
-No claude.ai account is needed. Workouts are saved on the device and, once sync is set up
-and you sign in, copied to every device you use.
+No claude.ai account is needed. Workouts are saved on the device and, once you enter
+your sync code, copied to every device you use.
 
 
 INSTALL ON YOUR PHONE
@@ -18,10 +18,11 @@ if you don't use it for a week; apps added to the home screen are kept.
 
 SYNC BETWEEN DEVICES
 --------------------
-Uses Supabase, like the fleet app. One-time setup: Supabase > SQL Editor > New query >
-paste supabase-setup.sql > Run. It adds one table, gym_records, where each person can only
-read their own rows. The project address and its browser-safe key go in CFG in index.html.
-Then sign in with the same email and password on every device.
+No login. Devices that enter the same private sync code share the same workouts.
+One-time setup: Supabase > SQL Editor > New query > paste supabase-setup.sql > Run.
+The result is your sync code. Save it somewhere safe and never put it in this repository.
+In Gym Log on each device: Train tab > Enter sync code.
+Everything is kept in its own "gym" schema; other data in the Supabase project is not touched.
 No signal at the gym is fine: sets are saved on the device and sent when you're back online.
 
 
