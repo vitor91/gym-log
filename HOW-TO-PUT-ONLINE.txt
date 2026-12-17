@@ -3,7 +3,8 @@ GYM LOG - STANDALONE COPY
 
 Live at: https://vitor91.github.io/gym-log/
 Hosted by GitHub Pages from the gh-pages branch of github.com/vitor91/gym-log.
-No claude.ai account is needed. Your workouts are saved on the phone itself.
+No claude.ai account is needed. Workouts are saved on the device and, once sync is set up
+and you sign in, copied to every device you use.
 
 
 INSTALL ON YOUR PHONE
@@ -15,6 +16,15 @@ Always open Gym Log from the home screen icon. On iPhone, Safari may clear a web
 if you don't use it for a week; apps added to the home screen are kept.
 
 
+SYNC BETWEEN DEVICES
+--------------------
+Uses Supabase, like the fleet app. One-time setup: Supabase > SQL Editor > New query >
+paste supabase-setup.sql > Run. It adds one table, gym_records, where each person can only
+read their own rows. The project address and its browser-safe key go in CFG in index.html.
+Then sign in with the same email and password on every device.
+No signal at the gym is fine: sets are saved on the device and sent when you're back online.
+
+
 FIRST TIME
 ----------
 Train tab > scroll down > Import from Hevy > choose your Hevy workout_data.csv.
@@ -22,7 +32,7 @@ Train tab > scroll down > Import from Hevy > choose your Hevy workout_data.csv.
 
 BACK UP YOUR DATA
 -----------------
-Your workouts live only on that phone. Now and then:
+With sync off, your workouts live only on that device. Now and then:
 Train tab > scroll down > Back up data. Save the file to iCloud Drive / Google Drive.
 To move to a new phone or recover: Restore backup and choose that file.
 Restoring twice never duplicates sets.
