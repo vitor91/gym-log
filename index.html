@@ -640,7 +640,7 @@ function exercise(id){
   const chips='<div class="chips"><label class="chip mpick" style="border-color:'+MCOL[e.m]+'">Counts as '+mSelect(id,e.m)+'</label>'+(L?(L.e?'<span class="chip">'+esc(L.e)+'</span>':'')+L.s.slice(0,3).map(x=>'<span class="chip">'+esc(x)+'</span>').join(''):'')+'</div>';
   let h='<div class="exhead"><div>'+media+'</div><div><h2>'+esc(e.name)+'</h2>'+chips+
     '<div class="timer" id="timer"><b id="tick">'+(lastAny?'':fDur(S.rest*1000))+'</b><span class="mute" id="tickl">'+(lastAny?'':ended?'Workout finished at '+fTime(ended)+' · '+fDur(spanOf(ts)):'Rest counts down from here when you log a set')+'</span></div>'+
-    '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button></div>'+
+    '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button>'+(CLOUD?'<button class="chip'+(S.push?' on':'')+'" id="alrt" aria-pressed="'+!!S.push+'">Alert when locked '+(S.push?'on':'off')+'</button>':'')+'</div>'+
     (e.m===WARM?'<div class="entry"><div class="stp"><label for="mi">Minutes</label><div><button data-d="mi" data-v="-1" aria-label="Fewer minutes">−</button><input id="mi" inputmode="decimal" value="'+(ref&&ref.sec?r1(ref.sec/60):'')+'"><button data-d="mi" data-v="1" aria-label="More minutes">+</button></div></div></div>':'<div class="entry"><div class="stp"><label for="w">Weight ('+S.unit+')</label><div><button data-d="w" data-v="-1" aria-label="Less weight">−</button><input id="w" inputmode="decimal" value="'+(ref?ref.w:'')+'"><button data-d="w" data-v="1" aria-label="More weight">+</button></div></div>'+
     '<div class="stp"><label for="r">Reps</label><div><button data-d="r" data-v="-1" aria-label="Fewer reps">−</button><input id="r" inputmode="numeric" value="'+(ref&&ref.r?ref.r:'')+'"><button data-d="r" data-v="1" aria-label="More reps">+</button></div></div></div>')+
     (e.m===WARM?'':'<div class="stype" role="group" aria-label="Set type">'+Object.keys(KIND).map(k=>'<button class="chip'+(kNow===k?' on':'')+'" data-k="'+k+'" aria-pressed="'+(kNow===k)+'">'+KIND[k].split(' ')[0]+'</button>').join('')+'</div>')+
@@ -830,13 +830,40 @@ function adjRest(sec){const l=active();if(!l)return;const el=Date.now()-l.t;
   let ms=restMs(l);if(sec===0)ms=Math.min(ms,el);else ms=Math.max(0,Math.max(ms,sec>0?el:0)+sec*1000);
   if(sec===0||ms<=el)rung=l.id; /* skipped or cut to now: no bell */
   else if(rung===l.id)rung='';
-  S.rx={id:l.id,ms};save();tick()}
+  S.rx={id:l.id,ms};save();if(S.me===l.id)arm(l);tick()}
 /* a workout counts from opening the first exercise (from Train) to the last set; started but no set for an hour = dropped */
+/* ---- lock-screen alert: the server sends a push when the rest ends, so it rings with the screen off or the app closed.
+   It is only armed while it may be needed; when the app is open at the end, the bell above rings instead ---- */
+const VAPID_PUB='BDRdJznGIX8KNVFeikPngthV188ctRUVLNjCGupyy9-PvaEor940oplcvvH03KVvKmBqnlTgnzp2LQjZ300x6WY';
+const pushOK=()=>CLOUD&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let armed=null; /* {id, at} of the alarm the server holds for this phone */
+function callAlarm(at,body){if(!S.push||!S.uid)return Promise.resolve(false);
+  return fetch(CFG.url+'/functions/v1/gym-alarm',{method:'POST',keepalive:true,headers:{'content-type':'application/json',apikey:CFG.key},
+    body:JSON.stringify({code:S.uid,sub:S.push,at,tok:Math.random().toString(36).slice(2)+Date.now().toString(36),title:'Rest is over',body})}).then(r=>r.ok,()=>false)}
+function arm(l){if(!S.push||S.mute||!l)return;const at=l.t+restMs(l);if(at-Date.now()<1500){disarm();return}
+  if(armed&&armed.id===l.id&&armed.at===at)return;armed={id:l.id,at};const e=exById(l.ex);
+  callAlarm(at,e?'Time for your next set: '+e.name:'Time for your next set')}
+function disarm(){if(!armed)return;armed=null;callAlarm(null,'')}
+const ua16=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+async function alertsOn(){
+  if(S.push){S.push=null;save();render(true);toast('Lock-screen alert off');return}
+  if(!pushOK()){toast(CLOUD?'This browser can’t show alerts. On iPhone, open Gym Log from its Home Screen icon.':'Alerts need sync turned on');return}
+  if(!standalone()&&/iPhone|iPad/.test(navigator.userAgent)){toast('Open Gym Log from its Home Screen icon to turn on alerts (Share, then Add to Home Screen)');return}
+  if(!S.uid){toast('Enter your sync code first, then turn on alerts');return}
+  try{if(await Notification.requestPermission()!=='granted'){toast('Alerts are blocked. Allow them in Settings, Notifications, Gym Log');return}
+    const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ua16(VAPID_PUB)});
+    S.push=sub.toJSON();save();render(true);
+    const ok=await callAlarm(Date.now()+10000,'Alerts work. Gym Log will ring like this when a rest ends.');
+    toast(ok?'Alert on. Lock your phone now: a test alert comes in 10 seconds':'Alert turned on, but the server didn’t answer. Try again later');
+  }catch(e){toast('Couldn’t turn on alerts: '+(e.message||e))}}
+document.addEventListener('visibilitychange',()=>{const l=active();if(document.visibilityState==='hidden'&&l&&S.me===l.id)arm(l)});
 const pending=()=>S.ws&&!active()&&Date.now()-S.ws<36e5&&!todaySets().some(s=>s.t>=S.ws)?S.ws:null;
 function startWorkout(){if(active()||pending())return;S.ws=Date.now();save()}
 function tick(){
   const l=active(),pw=l?null:pending(),bar=$('#wbar');bar.hidden=!l&&!pw;document.body.classList.toggle('act',!!(l||pw));document.body.classList.toggle('pend',!!pw);
-  if(!l&&!pw){awake(false);return}
+  if(!l&&!pw){awake(false);disarm();return}
   const now=Date.now();
   if(pw){$('#wtot').textContent=fDur(now-pw);$('#rrow').hidden=true;bar.classList.remove('done');awake(true);return}
   const ts=todaySets();$('#wtot').textContent=fDur(now-startOf(ts));$('#rrow').hidden=false;
@@ -845,6 +872,8 @@ function tick(){
   $('#wt').textContent=big;$('#wl').textContent=lab;bar.classList.toggle('done',done);
   if($('#tick')){$('#tick').textContent=big;$('#tickl').textContent=done?'Rest is over. Time since it ended.':'Rest left of '+fDur(goal)+' · last set at '+fTime(l.t);$('#timer').classList.toggle('over',done)}
   awake(mine&&ms<9e5);
+  if(armed&&(armed.id!==l.id||!mine))disarm();
+  else if(mine&&document.visibilityState==='visible'&&armed&&left<4000)disarm(); /* app is open: the bell rings here */
   /* sound once per set, when the rest runs out, only on the device that logged it */
   if(done&&mine&&rung!==l.id){rung=l.id;if(!S.mute&&-left<6e4)chime()}
 }
@@ -899,7 +928,7 @@ function logSet(){
   const kk=$('.stype .on');if(!mi&&kk&&kk.dataset.k)s.k=kk.dataset.k;
   const pw=pending();if(pw&&pw<t)s.ws=pw;S.ws=null;setK=null;S.rx={id:s.id,ms:S.rest*1000};rung='';
   const prevBest=Math.max(0,...sets().filter(x=>x.ex===e.id).map(e1rm));
-  S.me=s.id;write('days','set',dayWith(t,a=>a.push(s)));
+  S.me=s.id;write('days','set',dayWith(t,a=>a.push(s)));arm(s);
   toast(prevBest&&e1rm(s)>prevBest?'New record! Estimated 1-rep max '+r1(e1rm(s))+' '+S.unit:'Set logged at '+fTime(t));
 }
 function delSet(id){
@@ -920,10 +949,11 @@ $('#app').addEventListener('click',ev=>{
   else if(b.id==='logb')logSet();
   else if(d.del)delSet(d.del);
   else if(d.edit)editSet(d.edit);
-  else if(b.id==='snd'){S.mute=!S.mute;save();render(true)}
+  else if(b.id==='snd'){S.mute=!S.mute;save();if(S.mute)disarm();else arm(active());render(true)}
   else if(d.k!=null&&b.closest('.stype')){setK=d.k;render(true)}
   else if(d.unit){S.unit=d.unit;save();render(true)}
-  else if(d.rest){S.rest=+d.rest;const l=active();if(l)S.rx={id:l.id,ms:S.rest*1000};if(l&&rung===l.id&&Date.now()-l.t<S.rest*1000)rung='';save();render(true)}
+  else if(d.rest){S.rest=+d.rest;const l=active();if(l)S.rx={id:l.id,ms:S.rest*1000};if(l&&rung===l.id&&Date.now()-l.t<S.rest*1000)rung='';save();if(l&&S.me===l.id)arm(l);render(true)}
+  else if(b.id==='alrt')alertsOn();
   else if(d.cal){calM+=+d.cal;if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}render(true)}
   else if(d.lm!=null){libM=d.lm;libN=60;render(true)}
   else if(d.browse){libM=d.browse;libQ='';libN=60;cur='lib';stack=[{v:'lib'}];render(true);window.scrollTo(0,0)}

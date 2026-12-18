@@ -7,3 +7,8 @@ self.addEventListener('fetch',e=>{
   if(r.mode==='navigate'){e.respondWith(fetch(r).then(res=>{const c=res.clone();caches.open(C).then(x=>x.put(r,c));return res}).catch(()=>caches.match(r).then(m=>m||caches.match('./index.html'))));return}
   e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{if(res.ok){const c=res.clone();caches.open(C).then(x=>x.put(r,c))}return res})));
 });
+/* rest alarm from the server: show it even when the app is closed */
+self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(x){}
+  e.waitUntil(self.registration.showNotification(d.title||'Rest is over',{body:d.body||'',tag:'rest',renotify:true,icon:'icon-180.png'}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(l=>{for(const c of l)if('focus' in c)return c.focus();return clients.openWindow('./')}))});
