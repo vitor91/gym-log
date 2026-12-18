@@ -640,7 +640,7 @@ function exercise(id){
   const chips='<div class="chips"><label class="chip mpick" style="border-color:'+MCOL[e.m]+'">Counts as '+mSelect(id,e.m)+'</label>'+(L?(L.e?'<span class="chip">'+esc(L.e)+'</span>':'')+L.s.slice(0,3).map(x=>'<span class="chip">'+esc(x)+'</span>').join(''):'')+'</div>';
   let h='<div class="exhead"><div>'+media+'</div><div><h2>'+esc(e.name)+'</h2>'+chips+
     '<div class="timer" id="timer"><b id="tick">'+(lastAny?'':fDur(S.rest*1000))+'</b><span class="mute" id="tickl">'+(lastAny?'':ended?'Workout finished at '+fTime(ended)+' · '+fDur(spanOf(ts)):'Rest counts down from here when you log a set')+'</span></div>'+
-    '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button>'+(CLOUD?'<button class="chip'+(S.push?' on':'')+'" id="alrt" aria-pressed="'+!!S.push+'">Alert when locked '+(S.push?'on':'off')+'</button>':'')+'</div>'+
+    '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button>'+(CLOUD?'<button class="chip'+(S.push?' on':'')+'" id="alrt" aria-pressed="'+!!S.push+'">Alert when locked '+(S.push?'on':'off')+'</button>':'')+'<button class="chip'+(S.loud?' on':'')+'" id="loud" aria-pressed="'+!!S.loud+'">Ring in silent mode '+(S.loud?'on':'off')+'</button>'+'</div>'+
     (e.m===WARM?'<div class="entry"><div class="stp"><label for="mi">Minutes</label><div><button data-d="mi" data-v="-1" aria-label="Fewer minutes">−</button><input id="mi" inputmode="decimal" value="'+(ref&&ref.sec?r1(ref.sec/60):'')+'"><button data-d="mi" data-v="1" aria-label="More minutes">+</button></div></div></div>':'<div class="entry"><div class="stp"><label for="w">Weight ('+S.unit+')</label><div><button data-d="w" data-v="-1" aria-label="Less weight">−</button><input id="w" inputmode="decimal" value="'+(ref?ref.w:'')+'"><button data-d="w" data-v="1" aria-label="More weight">+</button></div></div>'+
     '<div class="stp"><label for="r">Reps</label><div><button data-d="r" data-v="-1" aria-label="Fewer reps">−</button><input id="r" inputmode="numeric" value="'+(ref&&ref.r?ref.r:'')+'"><button data-d="r" data-v="1" aria-label="More reps">+</button></div></div></div>')+
     (e.m===WARM?'':'<div class="stype" role="group" aria-label="Set type">'+Object.keys(KIND).map(k=>'<button class="chip'+(kNow===k?' on':'')+'" data-k="'+k+'" aria-pressed="'+(kNow===k)+'">'+KIND[k].split(' ')[0]+'</button>').join('')+'</div>')+
@@ -830,8 +830,30 @@ function adjRest(sec){const l=active();if(!l)return;const el=Date.now()-l.t;
   let ms=restMs(l);if(sec===0)ms=Math.min(ms,el);else ms=Math.max(0,Math.max(ms,sec>0?el:0)+sec*1000);
   if(sec===0||ms<=el)rung=l.id; /* skipped or cut to now: no bell */
   else if(rung===l.id)rung='';
-  S.rx={id:l.id,ms};save();if(S.me===l.id)arm(l);tick()}
+  S.rx={id:l.id,ms};save();if(S.me===l.id){arm(l);loudStart(l)}tick()}
 /* a workout counts from opening the first exercise (from Train) to the last set; started but no set for an hour = dropped */
+/* ---- loud when locked: a notification can't make a sound in silent mode, but a playing track can.
+   So while resting, an audio track plays silence and ends with the bell, like music would keep playing with the
+   screen off. It pauses other music for the rest, so it is a choice ---- */
+const loud=new Audio();loud.setAttribute('playsinline','');let loudFor=null,loudUrl=null;
+function restWav(sec){const R=8000,n0=Math.round(R*sec),T=[[0,880,.18],[.22,880,.18],[.44,1318,.8]],nb=Math.round(R*1.35),n=n0+nb*2+R,b=new Uint8Array(44+n);b.fill(128,44);
+  const v=new DataView(b.buffer),w=(o,t)=>{for(let i=0;i<t.length;i++)b[o+i]=t.charCodeAt(i)};
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,R,true);v.setUint32(28,R,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  for(const st of[n0,n0+nb])for(let i=0;i<nb;i++){const t=i/R;let x=0;
+    for(const[d,f,len]of T){const y=t-d;if(y<0||y>len)continue;x+=(4*Math.abs((y*f)%1-.5)-1)*Math.min(1,y/.012)*Math.exp(-y*(len>.5?5:14))*.6}
+    b[44+st+i]=Math.max(0,Math.min(255,128+x*127))}
+  return new Blob([b],{type:'audio/wav'})}
+/* called from a tap (log set, +15, rest choice), so the phone lets it play */
+function loudStart(l){if(!S.loud||S.mute||!l)return;const at=l.t+restMs(l),left=at-Date.now();if(left<1000){loudStop();return}
+  if(loudFor&&loudFor.id===l.id&&loudFor.at===at&&!loud.paused)return;
+  if(loudUrl)URL.revokeObjectURL(loudUrl);loudUrl=URL.createObjectURL(restWav(left/1000));
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  loud.src=loudUrl;loud.muted=false;loudFor={id:l.id,at};loud.play().catch(()=>{loudFor=null});
+  try{if('mediaSession' in navigator){const e=exById(l.ex);navigator.mediaSession.metadata=new MediaMetadata({title:'Rest · '+fDur(restMs(l)),artist:e?'Next: '+e.name:'Gym Log',album:'Gym Log'})}}catch(e){}}
+function loudStop(){if(!loudFor)return;loudFor=null;try{loud.pause();loud.removeAttribute('src');loud.load()}catch(e){}
+  try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}}
+loud.addEventListener('ended',()=>{loudFor=null;setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}},300)});
 /* ---- lock-screen alert: the server sends a push when the rest ends, so it rings with the screen off or the app closed.
    It is only armed while it may be needed; when the app is open at the end, the bell above rings instead ---- */
 const VAPID_PUB='BDRdJznGIX8KNVFeikPngthV188ctRUVLNjCGupyy9-PvaEor940oplcvvH03KVvKmBqnlTgnzp2LQjZ300x6WY';
@@ -863,7 +885,7 @@ const pending=()=>S.ws&&!active()&&Date.now()-S.ws<36e5&&!todaySets().some(s=>s.
 function startWorkout(){if(active()||pending())return;S.ws=Date.now();save()}
 function tick(){
   const l=active(),pw=l?null:pending(),bar=$('#wbar');bar.hidden=!l&&!pw;document.body.classList.toggle('act',!!(l||pw));document.body.classList.toggle('pend',!!pw);
-  if(!l&&!pw){awake(false);disarm();return}
+  if(!l&&!pw){awake(false);disarm();loudStop();return}
   const now=Date.now();
   if(pw){$('#wtot').textContent=fDur(now-pw);$('#rrow').hidden=true;bar.classList.remove('done');awake(true);return}
   const ts=todaySets();$('#wtot').textContent=fDur(now-startOf(ts));$('#rrow').hidden=false;
@@ -872,10 +894,11 @@ function tick(){
   $('#wt').textContent=big;$('#wl').textContent=lab;bar.classList.toggle('done',done);
   if($('#tick')){$('#tick').textContent=big;$('#tickl').textContent=done?'Rest is over. Time since it ended.':'Rest left of '+fDur(goal)+' · last set at '+fTime(l.t);$('#timer').classList.toggle('over',done)}
   awake(mine&&ms<9e5);
+  if(loudFor&&(loudFor.id!==l.id||loudFor.at!==l.t+restMs(l)))loudStop();
   if(armed&&(armed.id!==l.id||!mine))disarm();
   else if(mine&&document.visibilityState==='visible'&&armed&&left<4000)disarm(); /* app is open: the bell rings here */
   /* sound once per set, when the rest runs out, only on the device that logged it */
-  if(done&&mine&&rung!==l.id){rung=l.id;if(!S.mute&&-left<6e4)chime()}
+  if(done&&mine&&rung!==l.id){rung=l.id;if(!S.mute&&-left<6e4&&!(loudFor&&loudFor.id===l.id&&!loud.paused))chime()}
 }
 /* change one saved set, wherever its day is; patch values of undefined remove the field */
 const rawSet=id=>{for(const d of S.days){const x=(d.sets||[]).find(s=>s.id===id);if(x)return{d,x}}return null};
@@ -928,7 +951,7 @@ function logSet(){
   const kk=$('.stype .on');if(!mi&&kk&&kk.dataset.k)s.k=kk.dataset.k;
   const pw=pending();if(pw&&pw<t)s.ws=pw;S.ws=null;setK=null;S.rx={id:s.id,ms:S.rest*1000};rung='';
   const prevBest=Math.max(0,...sets().filter(x=>x.ex===e.id).map(e1rm));
-  S.me=s.id;write('days','set',dayWith(t,a=>a.push(s)));arm(s);
+  S.me=s.id;write('days','set',dayWith(t,a=>a.push(s)));arm(s);loudStart(s);
   toast(prevBest&&e1rm(s)>prevBest?'New record! Estimated 1-rep max '+r1(e1rm(s))+' '+S.unit:'Set logged at '+fTime(t));
 }
 function delSet(id){
@@ -949,10 +972,11 @@ $('#app').addEventListener('click',ev=>{
   else if(b.id==='logb')logSet();
   else if(d.del)delSet(d.del);
   else if(d.edit)editSet(d.edit);
-  else if(b.id==='snd'){S.mute=!S.mute;save();if(S.mute)disarm();else arm(active());render(true)}
+  else if(b.id==='snd'){S.mute=!S.mute;save();if(S.mute){disarm();loudStop()}else{arm(active());loudStart(active())}render(true)}
   else if(d.k!=null&&b.closest('.stype')){setK=d.k;render(true)}
   else if(d.unit){S.unit=d.unit;save();render(true)}
-  else if(d.rest){S.rest=+d.rest;const l=active();if(l)S.rx={id:l.id,ms:S.rest*1000};if(l&&rung===l.id&&Date.now()-l.t<S.rest*1000)rung='';save();if(l&&S.me===l.id)arm(l);render(true)}
+  else if(d.rest){S.rest=+d.rest;const l=active();if(l)S.rx={id:l.id,ms:S.rest*1000};if(l&&rung===l.id&&Date.now()-l.t<S.rest*1000)rung='';save();if(l&&S.me===l.id){arm(l);loudStart(l)}render(true)}
+  else if(b.id==='loud'){S.loud=!S.loud;save();if(S.loud){const l=active();if(l&&S.me===l.id)loudStart(l);toast('On: during rest Gym Log plays a silent track that ends with the bell, so it rings in silent mode with the screen off. Other music pauses while resting.')}else{loudStop();toast('Off: with the screen off, you get the notification only')}render(true)}
   else if(b.id==='alrt')alertsOn();
   else if(d.cal){calM+=+d.cal;if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}render(true)}
   else if(d.lm!=null){libM=d.lm;libN=60;render(true)}
