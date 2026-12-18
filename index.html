@@ -138,13 +138,21 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-temp
 nav.tabs button{border:0;background:none;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mute)}
 nav.tabs button.on{color:var(--ink)}
 nav.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.wbar{position:fixed;left:0;right:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:12px;padding:8px max(4vw,14px);background:var(--ink);color:var(--bg)}
-.wbar[hidden]{display:none}
-.wbar b{font:700 30px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;min-width:62px}
-.wbar span{flex:1;font-size:14px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wbar button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600}
-.wbar.done{background:var(--ok);color:#fff}.wbar.done span{opacity:1}
-body.act{padding-bottom:calc(160px + env(safe-area-inset-bottom))}body.act .toast{bottom:calc(136px + env(safe-area-inset-bottom))}
+.wbar{position:fixed;left:0;right:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:6;padding:6px max(4vw,14px) 8px;background:var(--ink);color:var(--bg)}
+.wbar[hidden],.wrow[hidden]{display:none}
+.wrow{display:flex;align-items:center;gap:8px;max-width:860px;margin:0 auto}
+.wrow+.wrow{margin-top:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+.wtot{flex:1;font-size:15px;font-weight:600}.wtot b{font:700 22px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;margin-left:4px}
+.wbar #wt{font:700 34px/1 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;min-width:68px}
+.wbar #wl{flex:1;font-size:14px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wbar button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.wbar .adj{padding:0 10px;min-width:52px}
+.wbar.done{background:var(--ok);color:#fff}.wbar.done #wl{opacity:1}
+body.act{padding-bottom:calc(200px + env(safe-area-inset-bottom))}body.act .toast{bottom:calc(176px + env(safe-area-inset-bottom))}
+body.act.pend{padding-bottom:calc(150px + env(safe-area-inset-bottom))}body.act.pend .toast{bottom:calc(126px + env(safe-area-inset-bottom))}
+.timer.over b{color:var(--ok)}
+.stype{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:12px}
+.sets .n.k{font-weight:700}.sets .n.kw{color:#b88700}.sets .n.kd{color:#3d7bfd}.sets .n.kf{color:var(--bad)}
 .sets .ed{border:0;background:none;padding:0;min-height:44px;text-align:left}
 .sets .ed>span{text-decoration:underline dotted var(--mute);text-underline-offset:4px}
 dialog.sheet{width:100%;max-width:480px;margin:auto auto 0;border:0;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);max-height:92dvh;overflow:auto}
@@ -163,7 +171,7 @@ dialog.sheet h2{font-size:30px}
 </style></head><body>
 <header class="top"><button id="back" class="back" hidden>‹ Back</button><h1 id="title">Train</h1><span id="sync" class="sync">Loading…</span></header>
 <main id="app"></main>
-<div class="wbar" id="wbar" hidden><b id="wt">0:00</b><span id="wl"></span><button id="fin">Finish workout</button></div>
+<div class="wbar" id="wbar" hidden><div class="wrow"><span class="wtot">Workout<b id="wtot">0:00</b></span><button id="fin">Finish workout</button></div><div class="wrow" id="rrow"><b id="wt">0:00</b><span id="wl"></span><button class="adj" data-adj="-15" aria-label="15 seconds less rest">−15</button><button class="adj" data-adj="15" aria-label="15 seconds more rest">+15</button><button id="skip">Skip</button></div></div>
 <nav class="tabs" aria-label="Sections">
 <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</button>
 <button data-tab="cal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</button>
@@ -464,7 +472,11 @@ const mSelect=(id,m)=>'<select data-setm="'+esc(id)+'" aria-label="Muscle">'+MUS
 const wIn=s=>!s.u||s.u===S.unit?s.w:S.unit==='kg'?s.w*0.4536:s.w/0.4536;
 const r1=n=>Math.round(n*10)/10;
 const wTxt=s=>(s.w?s.w+' '+(s.u||S.unit):(s.r?'BW':''))+(s.r?' × '+s.r:s.sec?(s.w?' · ':'')+fDur(s.sec*1000):'');
-const e1rm=s=>s.w&&s.r?wIn(s)*(s.r===1?1:1+s.r/30):0;
+/* set types as in Hevy: w warm-up, d drop set, f failure, none = normal. Warm-ups don't count for records or volume */
+const KIND={'':'Normal',w:'Warm-up',d:'Drop set',f:'Failure'};
+const e1rm=s=>s.k!=='w'&&s.w&&s.r?wIn(s)*(s.r===1?1:1+s.r/30):0;
+const vol=s=>s.k==='w'?0:wIn(s)*(s.r||0);
+const wWork=s=>s.k==='w'?-1:wIn(s);
 function lastByMuscle(){const r={};for(const s of sets())r[s.m]=s.t;return r}
 function status(d){return d===null?'sn':d>14?'s2':d>=7?'s1':'s0'}
 function prevSession(list){const today=dk(Date.now());const old=list.filter(s=>dk(s.t)!==today);if(!old.length)return null;const day=dk(old[old.length-1].t);return old.filter(s=>dk(s.t)===day)}
@@ -529,6 +541,7 @@ function doImport(){
     const lb=r.weight_lbs!=null&&r.weight_lbs!==''&&!(r.weight_kg);
     const s={id:impId(st,id,pex[st+'|'+id]=(pex[st+'|'+id]||0)+1),ex:id,m,w:parseFloat(lb?r.weight_lbs:r.weight_kg)||0,r:parseInt(r.reps,10)||0,u:lb?'lb':'kg',t:st+per[wk]*1000,imp:1};
     const sec=parseFloat(r.duration_seconds);if(sec)s.sec=sec;
+    const ty=(r.set_type||'').toLowerCase().replace(/[^a-z]/g,'');const k=ty.startsWith('warm')?'w':ty.startsWith('drop')?'d':ty.startsWith('fail')?'f':'';if(k)s.k=k;
     (byDay[dk(st)]=byDay[dk(st)]||[]).push(s);
   }
   const days=Object.entries(byDay).map(([k,ns])=>{const d=S.days.find(x=>x.id===k);const old=d?d.sets:[],mine=new Set(old.filter(s=>s.ed).map(s=>s.id));ns=ns.filter(s=>!mine.has(s.id)); /* keep sets you edited here */
@@ -567,12 +580,14 @@ function back(){if(stack.length>1)stack.pop();render(true);window.scrollTo(0,0)}
 
 /* ---- views ---- */
 function setRows(list,all,showEx){
-  return '<ol class="sets">'+list.map((s,i)=>{const p=all[all.indexOf(s)-1];
-    return '<li><span class="n">'+(i+1)+'</span><button class="v ed" data-edit="'+esc(s.id)+'" aria-label="Edit set: '+esc(wTxt(s))+'"><span>'+esc(wTxt(s))+'</span>'+(showEx?'<small>'+esc(exName(s.ex))+'</small>':'')+'</button><span class="tm">'+(s.imp?'':fTime(s.t))+'</span><span class="gap">'+(p&&dk(p.t)===dk(s.t)&&!s.imp&&!p.imp?'+'+fDur(s.t-p.t):'')+'</span>'+(dk(s.t)===dk(Date.now())?'<button class="del" data-del="'+esc(s.id)+'" aria-label="Delete set">×</button>':'<span></span>')+'</li>'}).join('')+'</ol>';
+  let no=0;
+  return '<ol class="sets">'+list.map((s,i)=>{const p=all[all.indexOf(s)-1];const kk=s.k&&KIND[s.k]?s.k:'';if(!kk)no++;
+    return '<li><span class="n'+(kk?' k k'+kk:'')+'"'+(kk?' title="'+KIND[kk]+'" aria-label="'+KIND[kk]+'"':'')+'>'+(kk?kk.toUpperCase():no)+'</span><button class="v ed" data-edit="'+esc(s.id)+'" aria-label="Edit set: '+esc(wTxt(s))+'"><span>'+esc(wTxt(s))+'</span>'+(showEx?'<small>'+esc(exName(s.ex))+'</small>':'')+'</button><span class="tm">'+(s.imp?'':fTime(s.t))+'</span><span class="gap">'+(p&&dk(p.t)===dk(s.t)&&!s.imp&&!p.imp?'+'+fDur(s.t-p.t):'')+'</span>'+(dk(s.t)===dk(Date.now())?'<button class="del" data-del="'+esc(s.id)+'" aria-label="Delete set">×</button>':'<span></span>')+'</li>'}).join('')+'</ol>';
 }
 /* a finished workout is marked on its last set (end), so it syncs; logging another set starts the timer again */
 const endOf=l=>Math.max(0,...l.map(s=>s.end||0));
-const spanOf=l=>Math.max(l[l.length-1].t,endOf(l))-l[0].t;
+const startOf=l=>Math.min(...l.map(s=>s.ws||s.t));
+const spanOf=l=>Math.max(l[l.length-1].t,endOf(l))-startOf(l);
 const active=()=>{const ts=todaySets(),l=ts[ts.length-1];return l&&!l.imp&&endOf(ts)<l.t?l:null};
 function home(){
   const last=lastByMuscle();
@@ -586,7 +601,7 @@ function home(){
     '<div class="legend"><span><i class="dot" style="--c:var(--ok)"></i>Under 7 days</span><span><i class="dot" style="--c:var(--warn)"></i>7 to 14 days</span><span><i class="dot" style="--c:var(--bad)"></i>Over 14 days</span><span><i class="dot" style="--c:var(--never)"></i>Not logged yet</span></div>'+
     '<div class="grid">'+rows.map(r=>'<button class="mc '+status(r.d)+'" data-m="'+r.m+'"><span class="plate">'+(r.d===null?'–':r.d)+'</span><span><span class="mn">'+r.m+'</span><span class="ml">'+(r.d===null?'Not logged yet':(r.d===0?'Trained today':(r.d===1?'1 day':r.d+' days'))+' · '+fDate(r.t))+'</span></span></button>').join('')+'</div>';
   if(ts.length){const ms=[...new Set(ts.map(s=>s.m))];
-    h+='<h3>Today’s workout</h3><div class="stats"><span><b>'+ts.length+'</b>sets</span><span><b>'+fDur(spanOf(ts))+'</b>'+(!active()&&endOf(ts)?'finished at '+fTime(endOf(ts)):'since first set')+'</span><span><b>'+r1(ts.reduce((a,s)=>a+wIn(s)*s.r,0)).toLocaleString()+'</b>'+S.unit+' lifted</span><span><b>'+ms.length+'</b>'+esc(ms.join(', '))+'</span></div>'+
+    h+='<h3>Today’s workout</h3><div class="stats"><span><b>'+ts.length+'</b>sets</span><span><b>'+fDur(spanOf(ts))+'</b>'+(!active()&&endOf(ts)?'finished at '+fTime(endOf(ts)):'workout time')+'</span><span><b>'+r1(ts.reduce((a,s)=>a+vol(s),0)).toLocaleString()+'</b>'+S.unit+' lifted</span><span><b>'+ms.length+'</b>'+esc(ms.join(', '))+'</span></div>'+
     '<h3>Today’s log</h3><div class="card">'+setRows(ts,ts,true)+'</div>'}
   h+='<div class="foot">Weight unit <span class="seg"><button data-unit="kg" class="'+(S.unit==='kg'?'on':'')+'">kg</button><button data-unit="lb" class="'+(S.unit==='lb'?'on':'')+'">lb</button></span><button class="btn" id="impgo">Import from Hevy</button><button class="btn" id="emapgo">Exercise muscles</button></div>'+(STANDALONE?backupBox():'');
   return h;
@@ -618,23 +633,25 @@ function exercise(id){
   const e=exById(id);if(!e)return '<p class="mute">'+(id[0]==='L'&&!LIB?'Loading exercise…':'This exercise was removed.')+'</p>';
   const k=kOf(e);const L=k!=null&&LIB?LIB[k]:null;
   const all=sets();const mine=all.filter(s=>s.ex===id);const ts=todaySets();const mt=ts.filter(s=>s.ex===id);
-  const prev=prevSession(mine);const ref=mt[mt.length-1]||(prev&&prev[0]);
+  const prev=prevSession(mine);const pm=prev&&prev[mt.length];const ref=pm&&!mt.length?pm:mt[mt.length-1]||pm||(prev&&prev[0]);
+  const kNow=setK??(pm&&pm.k&&KIND[pm.k]?pm.k:'');
   const lastAny=active();const ended=!lastAny&&endOf(ts);
   const media=hasImg(k)?'<div class="anim" role="img" aria-label="'+esc(e.name)+', start and end position"><i style="'+spPct(k,0)+'"></i><i style="'+spPct(k,1)+'"></i></div>':'<div class="anim no" style="--c:'+MCOL[e.m]+'">'+esc(e.name[0])+'</div>';
   const chips='<div class="chips"><label class="chip mpick" style="border-color:'+MCOL[e.m]+'">Counts as '+mSelect(id,e.m)+'</label>'+(L?(L.e?'<span class="chip">'+esc(L.e)+'</span>':'')+L.s.slice(0,3).map(x=>'<span class="chip">'+esc(x)+'</span>').join(''):'')+'</div>';
   let h='<div class="exhead"><div>'+media+'</div><div><h2>'+esc(e.name)+'</h2>'+chips+
-    '<div class="timer" id="timer"><b id="tick">'+(lastAny?fDur(Date.now()-lastAny.t):'0:00')+'</b><span class="mute" id="tickl">'+(lastAny?'rest since your last set at '+fTime(lastAny.t):ended?'Workout finished at '+fTime(ended)+' · '+fDur(spanOf(ts)):'The rest timer starts when you log a set')+'</span></div>'+
-    '<div class="restg">Rest goal '+[60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button></div>'+
+    '<div class="timer" id="timer"><b id="tick">'+(lastAny?'':fDur(S.rest*1000))+'</b><span class="mute" id="tickl">'+(lastAny?'':ended?'Workout finished at '+fTime(ended)+' · '+fDur(spanOf(ts)):'Rest counts down from here when you log a set')+'</span></div>'+
+    '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button></div>'+
     (e.m===WARM?'<div class="entry"><div class="stp"><label for="mi">Minutes</label><div><button data-d="mi" data-v="-1" aria-label="Fewer minutes">−</button><input id="mi" inputmode="decimal" value="'+(ref&&ref.sec?r1(ref.sec/60):'')+'"><button data-d="mi" data-v="1" aria-label="More minutes">+</button></div></div></div>':'<div class="entry"><div class="stp"><label for="w">Weight ('+S.unit+')</label><div><button data-d="w" data-v="-1" aria-label="Less weight">−</button><input id="w" inputmode="decimal" value="'+(ref?ref.w:'')+'"><button data-d="w" data-v="1" aria-label="More weight">+</button></div></div>'+
     '<div class="stp"><label for="r">Reps</label><div><button data-d="r" data-v="-1" aria-label="Fewer reps">−</button><input id="r" inputmode="numeric" value="'+(ref&&ref.r?ref.r:'')+'"><button data-d="r" data-v="1" aria-label="More reps">+</button></div></div></div>')+
-    '<button class="big" id="logb">Set done · Log set '+(mt.length+1)+'</button></div></div>';
+    (e.m===WARM?'':'<div class="stype" role="group" aria-label="Set type">'+Object.keys(KIND).map(k=>'<button class="chip'+(kNow===k?' on':'')+'" data-k="'+k+'" aria-pressed="'+(kNow===k)+'">'+KIND[k].split(' ')[0]+'</button>').join('')+'</div>')+
+    '<button class="big" id="logb">Set done · Log '+(e.m===WARM||!kNow?'set '+(mt.filter(s=>!s.k).length+1):KIND[kNow].toLowerCase()+' set')+'</button></div></div>';
   h+='<h3>Today</h3>'+(mt.length?'<p class="mute" style="margin:-6px 0 8px">Tap a set to change it.</p><div class="card">'+setRows(mt,ts)+'</div>':'<p class="mute">No sets yet today. The time between sets shows here.</p>');
   if(prev)h+='<h3>Last time · '+fDate(prev[0].t)+'</h3><div class="card">'+setRows(prev,all)+'</div>';
   const ses=sessions(mine);
   if(mine.length&&e.m===WARM){const lg=mine.reduce((b,s)=>(s.sec||0)>(b.sec||0)?s:b,mine[0]);
     h+='<h3>Records</h3><div class="stats"><span><b>'+fDur((lg.sec||0)*1000)+'</b>longest · '+fDate(lg.t)+'</span><span><b>'+fDur(mine.reduce((a,s)=>a+(s.sec||0),0)*1000)+'</b>in total</span><span><b>'+ses.length+'</b>workouts</span></div>'}
   else if(mine.length){
-    const best=mine.reduce((b,s)=>wIn(s)>wIn(b)?s:b,mine[0]);const b1=mine.reduce((b,s)=>e1rm(s)>e1rm(b)?s:b,mine[0]);const bv=mine.reduce((b,s)=>wIn(s)*s.r>wIn(b)*b.r?s:b,mine[0]);
+    const best=mine.reduce((b,s)=>wWork(s)>wWork(b)?s:b,mine[0]);const b1=mine.reduce((b,s)=>e1rm(s)>e1rm(b)?s:b,mine[0]);const bv=mine.reduce((b,s)=>vol(s)>vol(b)?s:b,mine[0]);
     h+='<h3>Records</h3><div class="stats"><span><b>'+r1(wIn(best))+' '+S.unit+'</b>heaviest · '+fDate(best.t)+'</span><span><b>'+r1(e1rm(b1))+' '+S.unit+'</b>best estimated 1-rep max</span><span><b>'+r1(wIn(bv)*bv.r)+' '+S.unit+'</b>best set ('+esc(wTxt(bv))+')</span><span><b>'+ses.length+'</b>workouts · '+mine.length+' sets</span></div>';
     const pts=ses.map(([d,l])=>({t:keyT(d),v:Math.max(...l.map(e1rm))})).filter(p=>p.v>0);
     if(pts.length>1){chart={pts,label:'Estimated 1-rep max ('+S.unit+')'};h+='<h3>Progress</h3><div class="card"><p class="mute">Best estimated 1-rep max each workout</p><div class="fig"><svg id="chart"></svg></div></div>'}
@@ -679,7 +696,7 @@ function dayView(k){
   let h='<h2>'+esc(new Date(keyT(k)).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}))+'</h2>';
   if(!s.length)return h+'<p class="mute">No sets on this day.</p>';
   const imp=s.some(x=>x.imp);
-  h+='<div class="stats"><span><b>'+s.length+'</b>sets</span>'+(imp?'':'<span><b>'+fDur(spanOf(s))+'</b>duration</span>')+'<span><b>'+r1(s.reduce((a,x)=>a+wIn(x)*x.r,0)).toLocaleString()+'</b>'+S.unit+' lifted</span></div>';
+  h+='<div class="stats"><span><b>'+s.length+'</b>sets</span>'+(imp?'':'<span><b>'+fDur(spanOf(s))+'</b>duration</span>')+'<span><b>'+r1(s.reduce((a,x)=>a+vol(x),0)).toLocaleString()+'</b>'+S.unit+' lifted</span></div>';
   const ids=[...new Set(s.map(x=>x.ex))];
   for(const id of ids){const e=exById(id)||{id,name:'Exercise',m:s.find(x=>x.ex===id).m};const l=s.filter(x=>x.ex===id);
     h+='<h3 style="display:flex;align-items:center;gap:10px">'+thumb(e)+'<span>'+esc(e.name)+'</span></h3><div class="card">'+setRows(l,s)+'</div>'}
@@ -687,7 +704,7 @@ function dayView(k){
 }
 function progress(){
   const all=sets();const now=Date.now();const m30=all.filter(s=>s.t>now-30*864e5);
-  let h='<h2>Your progress</h2><p class="mute">Last 30 days</p><div class="stats" style="margin-top:12px"><span><b>'+new Set(m30.map(s=>dk(s.t))).size+'</b>workouts</span><span><b>'+m30.length+'</b>sets</span><span><b>'+r1(m30.reduce((a,s)=>a+wIn(s)*s.r,0)/1000)+'k</b>'+S.unit+' lifted</span><span><b>'+streak()+'</b>week streak</span></div>';
+  let h='<h2>Your progress</h2><p class="mute">Last 30 days</p><div class="stats" style="margin-top:12px"><span><b>'+new Set(m30.map(s=>dk(s.t))).size+'</b>workouts</span><span><b>'+m30.length+'</b>sets</span><span><b>'+r1(m30.reduce((a,s)=>a+vol(s),0)/1000)+'k</b>'+S.unit+' lifted</span><span><b>'+streak()+'</b>week streak</span></div>';
   const w0=weekStart(now);const wks=[];for(let i=11;i>=0;i--){const d=new Date(w0);d.setDate(d.getDate()-7*i);wks.push(d.getTime())}
   const cnt=wks.map((w,i)=>{const e=i<11?wks[i+1]:Infinity;return new Set(all.filter(s=>s.t>=w&&s.t<e).map(s=>dk(s.t))).size});
   const mx=Math.max(1,...cnt);
@@ -775,37 +792,68 @@ function render(force){
 let tt;
 function toast(msg,undo){const el=$('#toast');el.innerHTML='<span>'+esc(msg)+'</span>'+(undo?'<button id="undo">Undo</button>':'');el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,4500);if(undo)$('#undo').onclick=()=>{undo();el.hidden=true}}
 function dayWith(t,fn){const k=dk(t);const d=S.days.find(x=>x.id===k);const o={id:k,sets:[...(d?d.sets:[])]};fn(o.sets);return o}
-let ac=null,wl=null;
+let ac=null,wl=null,setK=null;
 /* phones only allow sound after a touch, so get it ready on every tap */
-function wakeAudio(){try{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
-  try{if(navigator.audioSession)navigator.audioSession.type='transient'}catch(e){} /* lower music for a moment instead of stopping it */
-  ac=new A()}if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}}
+function wakeAudio(){try{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=new A()}if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}
+  unlockBell()}
 addEventListener('pointerup',wakeAudio,true);addEventListener('click',wakeAudio,true);
+/* the rest bell is a short sound file played by an audio element: on iPhone that plays even in silent mode,
+   unlike Web Audio. It is unlocked once by a muted play during a tap, so it can ring later without one */
+const bell=new Audio();bell.preload='auto';bell.setAttribute('playsinline','');let bellOk=false,bellTry=false;
+{const R=22050,T=[[0,880,.18],[.22,880,.18],[.44,1318,.8]],n=Math.round(R*1.35),b=new DataView(new ArrayBuffer(44+n*2));
+  const w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);
+  b.setUint32(24,R,true);b.setUint32(28,R*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const t=i/R;let v=0;
+    for(const[d,f,len]of T){const x=t-d;if(x<0||x>len)continue;const env=Math.min(1,x/.012)*Math.exp(-x*(len>.5?5:14));
+      const ph=(x*f)%1;v+=(4*Math.abs(ph-.5)-1)*env*.55}
+    b.setInt16(44+i*2,Math.max(-1,Math.min(1,v))*32767,true)}
+  bell.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function unlockBell(){if(bellOk||bellTry)return;bellTry=true;bell.muted=true;
+  const p=bell.play();(p&&p.then?p:Promise.resolve()).then(()=>{bell.pause();bell.currentTime=0;bell.muted=false;bellOk=true;bellTry=false},()=>{bell.muted=false;bellTry=false})}
 function chime(){try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}
-  try{if(!ac)return;const go=()=>{const t0=ac.currentTime+.03;[[0,880],[.22,880],[.44,1318]].forEach(([d,f],i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=t0+d,n=i===2?.7:.18;
-    o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.8,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+n);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+n+.02)})};
-  ac.state==='running'?go():ac.resume().then(go).catch(()=>{})}catch(e){}}
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} /* play through silent mode */
+  bell.muted=false;bell.currentTime=0;const p=bell.play();
+  const back=()=>setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}},1800);
+  if(p&&p.then)p.then(back,()=>{back();beep()});else back()}
+/* fallback when the audio element is refused: the same chime through Web Audio, only if it can play right now */
+function beep(){try{if(!ac||ac.state!=='running')return;const t0=ac.currentTime+.03;[[0,880],[.22,880],[.44,1318]].forEach(([d,f],i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=t0+d,n=i===2?.7:.18;
+    o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.8,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+n);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+n+.02)})}catch(e){}}
 /* keep the screen on between sets, otherwise the phone locks and the sound can't play; let go 15 min after the last set */
 let wlAsk=false;
 async function awake(on){try{if(!on){if(wl){const x=wl;wl=null;await x.release()}return}
   if(wl||wlAsk||!navigator.wakeLock||document.visibilityState!=='visible')return;wlAsk=true;const x=await navigator.wakeLock.request('screen');wl=x;x.addEventListener('release',()=>{if(wl===x)wl=null})}catch(e){}finally{if(on)wlAsk=false}}
 let rung='';
+/* the rest for the last set: the goal when it was logged, changed by −15/+15 or Skip (kept on this device) */
+const restMs=l=>S.rx&&S.rx.id===l.id?S.rx.ms:S.rest*1000;
+function adjRest(sec){const l=active();if(!l)return;const el=Date.now()-l.t;
+  let ms=restMs(l);if(sec===0)ms=Math.min(ms,el);else ms=Math.max(0,Math.max(ms,sec>0?el:0)+sec*1000);
+  if(sec===0||ms<=el)rung=l.id; /* skipped or cut to now: no bell */
+  else if(rung===l.id)rung='';
+  S.rx={id:l.id,ms};save();tick()}
+/* a workout counts from opening the first exercise (from Train) to the last set; started but no set for an hour = dropped */
+const pending=()=>S.ws&&!active()&&Date.now()-S.ws<36e5&&!todaySets().some(s=>s.t>=S.ws)?S.ws:null;
+function startWorkout(){if(active()||pending())return;S.ws=Date.now();save()}
 function tick(){
-  const l=active(),bar=$('#wbar');bar.hidden=!l;document.body.classList.toggle('act',!!l);
-  if(!l){awake(false);return}
-  const ms=Date.now()-l.t,done=ms>=S.rest*1000,mine=S.me===l.id;
-  $('#wt').textContent=fDur(ms);$('#wl').textContent=done?'Rest is over':'Rest goal '+fDur(S.rest*1000);bar.classList.toggle('done',done);
-  if($('#tick')){$('#tick').textContent=fDur(ms);$('#timer').classList.toggle('done',done)}
+  const l=active(),pw=l?null:pending(),bar=$('#wbar');bar.hidden=!l&&!pw;document.body.classList.toggle('act',!!(l||pw));document.body.classList.toggle('pend',!!pw);
+  if(!l&&!pw){awake(false);return}
+  const now=Date.now();
+  if(pw){$('#wtot').textContent=fDur(now-pw);$('#rrow').hidden=true;bar.classList.remove('done');awake(true);return}
+  const ts=todaySets();$('#wtot').textContent=fDur(now-startOf(ts));$('#rrow').hidden=false;
+  const ms=now-l.t,goal=restMs(l),left=goal-ms,done=left<=0,mine=S.me===l.id;
+  const big=done?'+'+fDur(-left):fDur(left),lab=done?'Rest is over':'Rest left · '+fDur(goal);
+  $('#wt').textContent=big;$('#wl').textContent=lab;bar.classList.toggle('done',done);
+  if($('#tick')){$('#tick').textContent=big;$('#tickl').textContent=done?'Rest is over. Time since it ended.':'Rest left of '+fDur(goal)+' · last set at '+fTime(l.t);$('#timer').classList.toggle('over',done)}
   awake(mine&&ms<9e5);
-  /* sound once per set, only on the device that logged it */
-  if(done&&mine&&rung!==l.id){rung=l.id;if(!S.mute&&ms<S.rest*1000+6e4)chime()}
+  /* sound once per set, when the rest runs out, only on the device that logged it */
+  if(done&&mine&&rung!==l.id){rung=l.id;if(!S.mute&&-left<6e4)chime()}
 }
 /* change one saved set, wherever its day is; patch values of undefined remove the field */
 const rawSet=id=>{for(const d of S.days){const x=(d.sets||[]).find(s=>s.id===id);if(x)return{d,x}}return null};
 function patchSet(id,patch){const f=rawSet(id);if(!f)return false;const n={...f.x,...patch};for(const k in n)if(n[k]===undefined)delete n[k];
   write('days','set',{id:f.d.id,sets:f.d.sets.map(s=>s.id===id?n:s).sort((a,b)=>a.t-b.t)});return true}
 function finish(){
-  const l=active();if(!l)return;const now=Date.now();
+  const l=active();if(!l){if(pending()){S.ws=null;save();tick();toast('Workout ended before any set')}return}const now=Date.now();
   /* finished long after the last set: count the workout up to that set */
   patchSet(l.id,{end:now-l.t>18e5?l.t:now});const ts=todaySets();
   toast('Workout finished: '+ts.length+(ts.length===1?' set in ':' sets in ')+fDur(spanOf(ts)),()=>patchSet(l.id,{end:undefined}));
@@ -817,21 +865,25 @@ function editSet(id){
   const g=document.createElement('dialog');g.className='sheet';
   g.innerHTML='<form><h2>'+esc(e.name)+'</h2><p class="mute">'+fDate(x.t)+'</p><div class="entry">'+(mins?st('emi','Minutes',x.sec?r1(x.sec/60):'','decimal')+(x.w?st('ew','Weight',x.w,'decimal'):''):st('ew','Weight',x.w||0,'decimal')+st('er','Reps',x.r||'','numeric'))+'</div>'+
     (mins&&!x.w?'':'<div class="row"><span class="mute">Unit</span><span class="seg"><button type="button" data-u="kg">kg</button><button type="button" data-u="lb">lb</button></span></div>')+
+    (mins?'':'<div class="row"><span class="mute">Type</span><span class="seg">'+Object.keys(KIND).map(k=>'<button type="button" data-ek="'+k+'">'+(k?KIND[k].split(' ')[0]:'Normal')+'</button>').join('')+'</span></div>')+
     (x.imp?'':'<label class="tf">Set finished at<input id="et" type="time" step="1" value="'+hms+'"></label>')+'<p class="err" role="alert" hidden></p>'+
     '<button class="big">Save</button><div class="row"><button type="button" class="link" id="edel">Delete set</button><button type="button" class="link" id="ecan" style="color:inherit">Cancel</button></div></form>';
   document.body.appendChild(g);const q=i=>g.querySelector(i),num=i=>parseFloat((q(i).value||'0').replace(',','.'))||0;
   const units=()=>g.querySelectorAll('[data-u]').forEach(b=>b.classList.toggle('on',b.dataset.u===u));units();
+  let ek=x.k&&KIND[x.k]?x.k:'';const kinds=()=>g.querySelectorAll('[data-ek]').forEach(b=>b.classList.toggle('on',b.dataset.ek===ek));kinds();
   const bad=(m,i)=>{q('.err').textContent=m;q('.err').hidden=false;q(i).focus()};
   const shut=()=>{if(g.open)g.close();g.remove()};g.addEventListener('close',shut);
   g.onclick=ev=>{const b=ev.target.closest('button');if(ev.target===g){shut();return}if(!b)return;
     if(b.dataset.st){const i='#'+b.dataset.st,step=i==='#ew'?(u==='kg'?2.5:5):1;q(i).value=Math.round(Math.max(0,num(i)+step*b.dataset.v)*100)/100}
     else if(b.dataset.u){u=b.dataset.u;units()}
+    else if(b.dataset.ek!=null){ek=b.dataset.ek;kinds()}
     else if(b.id==='ecan')shut();
     else if(b.id==='edel'){shut();delSet(id)}};
   q('form').onsubmit=ev=>{ev.preventDefault();const o={};
     if(mins){const m=num('#emi');if(!(m>0))return bad('Enter the minutes','#emi');if(m!==r1((x.sec||0)/60))o.sec=Math.round(m*60)}
     else{const n=Math.round(num('#er'));if(!(n>0))return bad('Enter the reps','#er');o.r=n}
     if(q('#ew')){o.w=num('#ew');o.u=u}
+    if(!mins&&ek!==(x.k||''))o.k=ek||undefined;
     if(q('#et')&&q('#et').value&&q('#et').value!==hms){const[h,m,c]=q('#et').value.split(':');const t=new Date(x.t);t.setHours(+h,+m,+(c||0),0);if(t>Date.now())return bad('That time hasn’t happened yet','#et');o.t=t.getTime()}
     if(x.imp)o.ed=1;
     shut();toast(patchSet(id,o)?'Set updated':'This set was already deleted')};
@@ -844,6 +896,8 @@ function logSet(){
   if($('#mi')?!(mi>0):!(r>0)){toast($('#mi')?'Enter the minutes first':'Enter the reps first');$($('#mi')?'#mi':'#r').focus();return}
   const e=exById(view().id);const t=Date.now();
   const s={id:'s'+t.toString(36)+Math.random().toString(36).slice(2,6),ex:e.id,m:e.m,w,r,u:S.unit,t};if(mi)s.sec=Math.round(mi*60);
+  const kk=$('.stype .on');if(!mi&&kk&&kk.dataset.k)s.k=kk.dataset.k;
+  const pw=pending();if(pw&&pw<t)s.ws=pw;S.ws=null;setK=null;S.rx={id:s.id,ms:S.rest*1000};rung='';
   const prevBest=Math.max(0,...sets().filter(x=>x.ex===e.id).map(e1rm));
   S.me=s.id;write('days','set',dayWith(t,a=>a.push(s)));
   toast(prevBest&&e1rm(s)>prevBest?'New record! Estimated 1-rep max '+r1(e1rm(s))+' '+S.unit:'Set logged at '+fTime(t));
@@ -854,20 +908,22 @@ function delSet(id){
   toast('Set deleted',()=>write('days','set',{id:k,sets:[...cur().filter(s=>s.id!==id),f.x].sort((a,b)=>a.t-b.t)}));
 }
 $('#fin').onclick=finish;
+$('#wbar').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.adj)adjRest(+b.dataset.adj);else if(b.id==='skip')adjRest(0)});
 $('#back').onclick=back;
 document.querySelector('nav.tabs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)tab(b.dataset.tab)});
 $('#app').addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.m)go({v:'muscle',m:d.m});
-  else if(d.ex)go({v:'ex',id:d.ex});
+  else if(d.ex){if(cur==='home')startWorkout();setK=null;go({v:'ex',id:d.ex})}
   else if(d.day)go({v:'day',d:d.day});
   else if(d.d){const inp=$('#'+d.d);const step=d.d==='w'?(S.unit==='kg'?2.5:5):1;const v=Math.max(0,(parseFloat((inp.value||'0').replace(',','.'))||0)+step*d.v);inp.value=Math.round(v*100)/100}
   else if(b.id==='logb')logSet();
   else if(d.del)delSet(d.del);
   else if(d.edit)editSet(d.edit);
-  else if(b.id==='snd'){S.mute=!S.mute;save();render(true);if(!S.mute)chime()}
+  else if(b.id==='snd'){S.mute=!S.mute;save();render(true)}
+  else if(d.k!=null&&b.closest('.stype')){setK=d.k;render(true)}
   else if(d.unit){S.unit=d.unit;save();render(true)}
-  else if(d.rest){S.rest=+d.rest;save();render(true)}
+  else if(d.rest){S.rest=+d.rest;const l=active();if(l)S.rx={id:l.id,ms:S.rest*1000};if(l&&rung===l.id&&Date.now()-l.t<S.rest*1000)rung='';save();render(true)}
   else if(d.cal){calM+=+d.cal;if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}render(true)}
   else if(d.lm!=null){libM=d.lm;libN=60;render(true)}
   else if(d.browse){libM=d.browse;libQ='';libN=60;cur='lib';stack=[{v:'lib'}];render(true);window.scrollTo(0,0)}
