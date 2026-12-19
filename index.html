@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Gym Log</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,6 +20,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#efede8,#111315);--card:light-dark(#fff,#1b1e22);--ink:light-dark(#141619,#f1efe9);--mute:light-dark(#5c6168,#9aa0a8);--line:light-dark(#dcd8cf,#2b2f35);--ok:#1f9d6b;--warn:#f2b705;--bad:#e0393e;--never:light-dark(#aaa69d,#4a4f57)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html,body,button,a,input,select,label{touch-action:manipulation} /* no double-tap zoom */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -160,6 +161,11 @@ dialog.sheet::backdrop{background:rgb(0 0 0/.5)}
 dialog.sheet h2{font-size:30px}
 .sheet .entry{margin-top:14px}@media(max-width:480px){.stp div{gap:4px}.stp button{width:44px}.stp input{font-size:25px}}.sheet .tf{display:block;margin-top:14px;font-size:14px;color:var(--mute)}
 .sheet .tf input{display:block;width:100%;height:52px;margin-top:4px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:18px;padding:0 14px}
+.exttl{display:flex;align-items:flex-start;gap:8px}.exttl h2{flex:1}.exttl .btn{min-height:40px;padding:0 14px;margin-top:6px}
+.anim.own{background:#fff center/cover no-repeat}.th.own{background-size:cover;background-position:center}
+.phed{display:flex;gap:12px;align-items:center;margin-top:12px}.phed .th{width:84px;height:84px}
+.phbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pick{max-height:46dvh;overflow:auto;margin-top:10px}.pick .ex{min-height:0}
 .sheet .row{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.sheet .row .link{margin:0;padding:0 6px}
 @media(min-width:560px){dialog.sheet{margin:auto;border-radius:22px}}
 .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:12px;max-width:calc(100% - 28px);padding:10px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:500;box-shadow:0 6px 24px rgb(0 0 0/.25)}
@@ -460,14 +466,15 @@ const hasImg=k=>k!=null&&LIB&&LIB[k]&&LIB[k].img&&!!sheetUrl(Math.floor(k/8));
 const sheet=k=>'background-image:url('+sheetUrl(Math.floor(k/8))+');';
 const spPx=(k,W,H)=>{const ch=Math.max(H,W/1.5),cw=ch*1.5;return sheet(k)+'background-size:'+cw*2+'px '+ch*8+'px;background-position:'+(-(cw-W)/2)+'px '+(-(k%8)*ch-(ch-H)/2)+'px'};
 const spPct=(k,j)=>sheet(k)+'background-size:200% 800%;background-position:'+j*100+'% '+(k%8)/7*100+'%';
-function thumb(e){const k=kOf(e);return hasImg(k)?'<span class="th" style="'+spPx(k,60,60)+'"></span>':'<span class="th no" style="--c:'+MCOL[e.m]+'">'+esc((e.name||'?')[0])+'</span>'}
+const ownImg=e=>e&&typeof e.img==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.img)?e.img:null;
+function thumb(e){const o=ownImg(e);if(o)return '<span class="th own" style="background-image:url(&quot;'+o+'&quot;)"></span>';const k=kOf(e);return hasImg(k)?'<span class="th" style="'+spPx(k,60,60)+'"></span>':'<span class="th no" style="--c:'+MCOL[e.m]+'">'+esc((e.name||'?')[0])+'</span>'}
 
 /* ---- derived data ---- */
 /* a set counts for its exercise's current muscle, so editing an exercise's muscle moves its past sets too */
 const mOf=s=>{const e=exById(s.ex);return e?e.m:s.m};
 let SC=null;
 const sets=()=>SC||(SC=S.days.flatMap(d=>d.sets||[]).map(s=>{const m=mOf(s);return m===s.m?s:{...s,m}}).sort((a,b)=>a.t-b.t));
-function setMuscle(id,m){const e=exById(id);if(!e||!m||e.m===m)return;const o={id:e.id,name:e.name,m};if(e.k!=null)o.k=e.k;write('ex','set',o);toast(e.name+' now counts as '+m)}
+function setMuscle(id,m){const e=exById(id);if(!e||!m||e.m===m)return;const o={...e,m};write('ex','set',o);toast(e.name+' now counts as '+m)}
 const mSelect=(id,m)=>'<select data-setm="'+esc(id)+'" aria-label="Muscle">'+MUSCLES.map(x=>'<option'+(x===m?' selected':'')+'>'+x+'</option>').join('')+'</select>';
 const wIn=s=>!s.u||s.u===S.unit?s.w:S.unit==='kg'?s.w*0.4536:s.w/0.4536;
 const r1=n=>Math.round(n*10)/10;
@@ -537,7 +544,7 @@ function doImport(){
     const n=r.exercise_title,m=imp.map[n];if(!n||!m)continue;
     const st=parseT(r.start_time);if(st==null)continue;
     const wk=st+'|'+(r.title||'');per[wk]=(per[wk]||0)+1;
-    const id='u-h-'+slug(n);exs[id]=HB.has(id)?{...HB.get(id),m}:{id,name:n,m};
+    const id='u-h-'+slug(n);const had=S.ex.find(x=>x.id===id);exs[id]={...(HB.has(id)?HB.get(id):{id,name:n}),...(had||{}),m}; /* keep a name or photo you changed */
     const lb=r.weight_lbs!=null&&r.weight_lbs!==''&&!(r.weight_kg);
     const s={id:impId(st,id,pex[st+'|'+id]=(pex[st+'|'+id]||0)+1),ex:id,m,w:parseFloat(lb?r.weight_lbs:r.weight_kg)||0,r:parseInt(r.reps,10)||0,u:lb?'lb':'kg',t:st+per[wk]*1000,imp:1};
     const sec=parseFloat(r.duration_seconds);if(sec)s.sec=sec;
@@ -636,9 +643,10 @@ function exercise(id){
   const prev=prevSession(mine);const pm=prev&&prev[mt.length];const ref=pm&&!mt.length?pm:mt[mt.length-1]||pm||(prev&&prev[0]);
   const kNow=setK??(pm&&pm.k&&KIND[pm.k]?pm.k:'');
   const lastAny=active();const ended=!lastAny&&endOf(ts);
-  const media=hasImg(k)?'<div class="anim" role="img" aria-label="'+esc(e.name)+', start and end position"><i style="'+spPct(k,0)+'"></i><i style="'+spPct(k,1)+'"></i></div>':'<div class="anim no" style="--c:'+MCOL[e.m]+'">'+esc(e.name[0])+'</div>';
+  const own=ownImg(e);
+  const media=own?'<div class="anim own" role="img" aria-label="'+esc(e.name)+'" style="background-image:url(&quot;'+own+'&quot;)"></div>':hasImg(k)?'<div class="anim" role="img" aria-label="'+esc(e.name)+', start and end position"><i style="'+spPct(k,0)+'"></i><i style="'+spPct(k,1)+'"></i></div>':'<div class="anim no" style="--c:'+MCOL[e.m]+'">'+esc(e.name[0])+'</div>';
   const chips='<div class="chips"><label class="chip mpick" style="border-color:'+MCOL[e.m]+'">Counts as '+mSelect(id,e.m)+'</label>'+(L?(L.e?'<span class="chip">'+esc(L.e)+'</span>':'')+L.s.slice(0,3).map(x=>'<span class="chip">'+esc(x)+'</span>').join(''):'')+'</div>';
-  let h='<div class="exhead"><div>'+media+'</div><div><h2>'+esc(e.name)+'</h2>'+chips+
+  let h='<div class="exhead"><div>'+media+'</div><div><div class="exttl"><h2>'+esc(e.name)+'</h2><button class="btn" id="exed">Edit</button></div>'+chips+
     '<div class="timer" id="timer"><b id="tick">'+(lastAny?'':fDur(S.rest*1000))+'</b><span class="mute" id="tickl">'+(lastAny?'':ended?'Workout finished at '+fTime(ended)+' · '+fDur(spanOf(ts)):'Rest counts down from here when you log a set')+'</span></div>'+
     '<div class="restg">Rest '+[30,60,90,120,180].map(v=>'<button class="chip'+(S.rest===v?' on':'')+'" data-rest="'+v+'">'+fDur(v*1000)+'</button>').join('')+'<button class="chip'+(S.mute?'':' on')+'" id="snd" aria-pressed="'+!S.mute+'">Sound '+(S.mute?'off':'on')+'</button>'+(CLOUD?'<button class="chip'+(S.push?' on':'')+'" id="alrt" aria-pressed="'+!!S.push+'">Alert when locked '+(S.push?'on':'off')+'</button>':'')+'<button class="chip'+(S.loud?' on':'')+'" id="loud" aria-pressed="'+!!S.loud+'">Ring in silent mode '+(S.loud?'on':'off')+'</button>'+'</div>'+
     (e.m===WARM?'<div class="entry"><div class="stp"><label for="mi">Minutes</label><div><button data-d="mi" data-v="-1" aria-label="Fewer minutes">−</button><input id="mi" inputmode="decimal" value="'+(ref&&ref.sec?r1(ref.sec/60):'')+'"><button data-d="mi" data-v="1" aria-label="More minutes">+</button></div></div></div>':'<div class="entry"><div class="stp"><label for="w">Weight ('+S.unit+')</label><div><button data-d="w" data-v="-1" aria-label="Less weight">−</button><input id="w" inputmode="decimal" value="'+(ref?ref.w:'')+'"><button data-d="w" data-v="1" aria-label="More weight">+</button></div></div>'+
@@ -836,11 +844,11 @@ function adjRest(sec){const l=active();if(!l)return;const el=Date.now()-l.t;
    So while resting, an audio track plays silence and ends with the bell, like music would keep playing with the
    screen off. It pauses other music for the rest, so it is a choice ---- */
 const loud=new Audio();loud.setAttribute('playsinline','');let loudFor=null,loudUrl=null;
-function restWav(sec){const R=8000,n0=Math.round(R*sec),T=[[0,880,.18],[.22,880,.18],[.44,1318,.8]],nb=Math.round(R*1.35),n=n0+nb*2+R,b=new Uint8Array(44+n);b.fill(128,44);
+function restWav(sec){const R=8000,n0=Math.round(R*sec),T=[[0,880,.18],[.22,880,.18],[.44,1318,.8]],nb=Math.round(R*1.35),n=n0+nb+R/2,b=new Uint8Array(44+n);b.fill(128,44);
   const v=new DataView(b.buffer),w=(o,t)=>{for(let i=0;i<t.length;i++)b[o+i]=t.charCodeAt(i)};
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
   v.setUint32(24,R,true);v.setUint32(28,R,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
-  for(const st of[n0,n0+nb])for(let i=0;i<nb;i++){const t=i/R;let x=0;
+  for(const st of[n0])for(let i=0;i<nb;i++){const t=i/R;let x=0;
     for(const[d,f,len]of T){const y=t-d;if(y<0||y>len)continue;x+=(4*Math.abs((y*f)%1-.5)-1)*Math.min(1,y/.012)*Math.exp(-y*(len>.5?5:14))*.6}
     b[44+st+i]=Math.max(0,Math.min(255,128+x*127))}
   return new Blob([b],{type:'audio/wav'})}
@@ -909,6 +917,39 @@ function finish(){
   /* finished long after the last set: count the workout up to that set */
   patchSet(l.id,{end:now-l.t>18e5?l.t:now});const ts=todaySets();
   toast('Workout finished: '+ts.length+(ts.length===1?' set in ':' sets in ')+fDur(spanOf(ts)),()=>patchSet(l.id,{end:undefined}));
+}
+/* ---- change an exercise's name and photo: saved as its own copy, so it syncs ---- */
+function shrinkPhoto(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const W=480,H=320,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    const sc=Math.max(W/im.naturalWidth,H/im.naturalHeight),w=im.naturalWidth*sc,h=im.naturalHeight*sc;g.drawImage(im,(W-w)/2,(H-h)/2,w,h);
+    URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.72))};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('That file isn’t a photo this phone can open'))};im.src=u})}
+function editEx(id){
+  const e=exById(id);if(!e)return;let name=e.name,k=kOf(e),img=ownImg(e),q='';
+  const g=document.createElement('dialog');g.className='sheet';
+  const prev=()=>thumb({name,m:e.m,k:k==null?-1:k,img,id:'x'});
+  const list=()=>{if(!LIB)return '<p class="mute">Loading exercises…</p>';const w=toks(q);
+    const r=LIB.map((x,i)=>i).filter(i=>LIB[i].img&&hasImg(i)&&(!w.length?LIB[i].m===e.m:w.every(t=>[...LT[i]].some(y=>y.startsWith(t))))).slice(0,40);
+    return r.length?r.map(i=>'<button type="button" class="ex" data-pk="'+i+'">'+thumb({name:LIB[i].n,m:LIB[i].m,k:i})+'<span class="tx"><span class="en">'+esc(LIB[i].n)+'</span><span class="el">'+esc(LIB[i].m)+'</span></span></button>').join(''):'<p class="mute">No photos match.</p>'};
+  g.innerHTML='<form><h2>Edit exercise</h2><label class="tf">Name<input id="xn" maxlength="60" autocomplete="off" value="'+esc(name)+'"></label>'+
+    '<div class="phed"><span id="xph">'+prev()+'</span><span class="mute">Photo</span></div>'+
+    '<div class="phbtn"><label class="btn">Use my own photo<input type="file" id="xf" accept="image/*" hidden></label><button type="button" class="btn" id="xlib">Choose from library</button><button type="button" class="btn" id="xno">No photo</button></div>'+
+    '<div id="xpick" hidden><input class="search" id="xq" type="search" placeholder="Search photos" autocomplete="off" style="margin-top:10px"><div class="pick" id="xl"></div></div>'+
+    '<p class="err" role="alert" hidden></p><button class="big">Save</button><div class="row"><span></span><button type="button" class="link" id="xc" style="color:inherit">Cancel</button></div></form>';
+  document.body.appendChild(g);const $g=i=>g.querySelector(i);
+  const shut=()=>{if(g.open)g.close();g.remove()};g.addEventListener('close',shut);
+  const show=()=>{$g('#xph').innerHTML=prev()};
+  g.onclick=ev=>{if(ev.target===g)return shut();const b=ev.target.closest('button');if(!b)return;
+    if(b.id==='xc')shut();
+    else if(b.id==='xno'){img=null;k=-1;show()}
+    else if(b.id==='xlib'){$g('#xpick').hidden=false;$g('#xl').innerHTML=list();$g('#xq').focus()}
+    else if(b.dataset.pk){k=+b.dataset.pk;img=null;show();$g('#xpick').hidden=true}};
+  $g('#xq').oninput=ev=>{q=ev.target.value;$g('#xl').innerHTML=list()};
+  $g('#xf').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{img=await shrinkPhoto(f);show()}catch(x){$g('.err').textContent=x.message;$g('.err').hidden=false}};
+  $g('form').onsubmit=ev=>{ev.preventDefault();const n=$g('#xn').value.trim().slice(0,60);if(!n){$g('.err').textContent='Enter a name';$g('.err').hidden=false;return}
+    const o={...e,name:n};if(img)o.img=img;else delete o.img;if(k!=null)o.k=k;else delete o.k;
+    shut();write('ex','set',o);toast('Exercise saved')};
+  g.showModal();
 }
 function editSet(id){
   const f=rawSet(id);if(!f)return;const x=f.x,e=exById(x.ex)||{name:'Exercise'},mins=mOf(x)===WARM||(!x.r&&!!x.sec);let u=x.u||S.unit;
@@ -990,6 +1031,7 @@ $('#app').addEventListener('click',ev=>{
   else if(d.sync==='0'){S.skip=1;save();render(true)}
   else if(b.id==='cpcode')copyCode();
   else if(b.id==='unsync')stopSync();
+  else if(b.id==='exed')editEx(view().id);
   else if(b.id==='rmex'){const e=exById(view().id);write('ex','del',e);back();toast('Exercise removed',()=>write('ex','set',e))}
 });
 $('#app').addEventListener('input',ev=>{if(ev.target.id==='libq'){libQ=ev.target.value;libN=60;$('#libl').innerHTML=libList()}});
